@@ -2,6 +2,10 @@
 #include <fstream>
 #include <iostream>
 
+#if JUCE_WINDOWS
+bool checkWindowsAccessibility (juce::AudioProcessorEditor&);
+#endif
+
 using namespace ARA;
 using namespace juce;
 extern const ARAFactory* JUCE_CALLTYPE createARAFactory();
@@ -250,6 +254,9 @@ int main (int argc, char** argv)
                 else if (dynamic_cast<Button*> (c)) ++buttons;
             }
             expect (sliders == 2 && buttons == 4, "Unexpected controls");
+           #if JUCE_WINDOWS
+            if (argc == 1) expect (checkWindowsAccessibility (*editor), "Windows UI Automation or NVDA feedback failed");
+           #endif
             if (argc >= 4)
             {
                 File png = File::getCurrentWorkingDirectory().getChildFile ("editor.png");

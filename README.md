@@ -6,14 +6,14 @@ BP Align matches the timing of a backing vocal to a lead. It requires a VST3 hos
 
 Copy the entire **BP Align.vst3** folder to the plug-in folder for your system, then rescan plug-ins in the host.
 
-- **Mac** — In Finder, open your home folder and go to `Library/Audio/Plug-Ins/VST3`.
+- **Mac** — In Finder, hold Option, open **Go** and choose **Library**. Open **Audio → Plug-Ins → VST3**.
 - **Windows** — Use `C:\Program Files\Common Files\VST3`. Keep the `Contents` folder inside `BP Align.vst3`.
 
 ## Align vocals
 
 1. Place the takes at their intended positions in the song. Enable BP Align as an ARA effect on the lead and each backing track.
 2. On the lead, choose **Use as guide**. BP Align selects the first item on the track. If the track has several items, use **Item** to choose another one or **All items**.
-3. On the backing track, choose **Align vocals**. Wait for “Vocals aligned” before saving or bouncing. Repeat for the other backing tracks.
+3. On the backing track, choose **Align vocals**. While it runs, **Check progress** repeats the current status. Wait for “Vocals aligned” before saving or bouncing. Repeat for the other backing tracks.
 4. Toggle **Play original** during playback to compare the whole instance. Closing the editor returns to the aligned version. **Clear alignment** removes the selected edits.
 
 The guide is a snapshot of the original vocal’s timing and tone. Instances in the same host process share the last guide you copied, including across open projects. Copy it again after moving or editing the lead, switching songs, or reopening a project. Separate plug-in processes cannot share a guide.
@@ -62,7 +62,7 @@ ctest --test-dir build -C Release --output-on-failure
 
 ### Windows x64
 
-Install Visual Studio 2022 with Desktop development with C++ and the Windows SDK. The SDK's MIDL compiler builds the [NVDA controller client](third_party/nvda_controller/README.md).
+Install Visual Studio 2022 with Desktop development with C++ and the Windows SDK. The SDK's MIDL compiler builds the NVDA controller client from the files in `third_party/nvda_controller`.
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
@@ -72,4 +72,4 @@ ctest --test-dir build -C Release --output-on-failure
 
 Both builds put the VST3 in `build/BPAlign_artefacts/Release/VST3`.
 
-The timing test checks onset alignment, pitch, duration and stereo coherence. The offline host test binds two instances to separate ARA documents, checks editor accessibility, renders the original and aligned audio, and verifies project recall and sample-rate conversion.
+The timing test checks onset alignment, pitch, duration and stereo coherence. The offline host test binds two instances to separate ARA documents, checks editor accessibility, renders the original and aligned audio, and verifies project recall and sample-rate conversion. On Windows it also checks UI Automation names and control patterns, and captures speech and braille messages at the NVDA controller interface.

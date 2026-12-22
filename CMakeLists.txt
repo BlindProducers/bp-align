@@ -55,4 +55,8 @@ add_executable(checkHost tests/Host.cpp
 target_include_directories(checkHost PRIVATE $<TARGET_PROPERTY:BPAlign,INCLUDE_DIRECTORIES>)
 target_compile_definitions(checkHost PRIVATE $<TARGET_PROPERTY:BPAlign,COMPILE_DEFINITIONS>)
 target_link_libraries(checkHost PRIVATE BPAlign timing)
+if(WIN32)
+    target_sources(checkHost PRIVATE tests/WindowsAccessibility.cpp)
+    target_link_libraries(checkHost PRIVATE nvda_client)
+endif()
 add_test(NAME host COMMAND checkHost)

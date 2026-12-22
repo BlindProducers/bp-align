@@ -190,6 +190,11 @@ public:
         };
         run.onClick = [this]
         {
+            if (requested)
+            {
+                speak (state.progress);
+                return;
+            }
             auto error = owner.align (choice, owner.strength, owner.range);
             requested = error.isEmpty();
             refresh();
@@ -350,8 +355,12 @@ private:
         }
         copy.setEnabled (state.canCopy);
         copy.setTitle (state.vocal.isEmpty() ? "Use as guide" : "Use " + state.vocal + " as guide");
-        run.setEnabled (state.canAlign);
-        run.setTitle (state.guide.isEmpty() ? "Align vocals" : "Align vocals to " + state.guide);
+        // Disabling a focused JUCE button moves focus away from it.
+        const bool busy = requested && state.progress.isNotEmpty() && state.completion.isEmpty();
+        run.setEnabled (state.canAlign || busy);
+        run.setButtonText (busy ? "Check progress" : "Align vocals");
+        run.setTitle (busy ? "Check progress"
+                           : state.guide.isEmpty() ? "Align vocals" : "Align vocals to " + state.guide);
         compare.setEnabled (state.edited && owner.isPlaybackRenderer());
         compare.setToggleState (owner.auditioning, dontSendNotification);
         remove.setEnabled (state.edited || state.aligning);
