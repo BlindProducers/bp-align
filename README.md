@@ -1,6 +1,13 @@
 # BP Align
 
-BP Align matches the timing of a backing vocal to a lead. It runs as a JUCE VST3 in an ARA 2 host on Apple silicon, macOS 13 or later. A regular VST3 insert without ARA passes audio through unchanged.
+BP Align matches the timing of a backing vocal to a lead. It requires a VST3 host with ARA 2 support on macOS 13 or later (Apple silicon) or Windows 10 version 1803 or later (x64). A regular VST3 insert without ARA passes audio through unchanged.
+
+## Install
+
+Copy the entire **BP Align.vst3** folder to the plug-in folder for your system, then rescan plug-ins in the host.
+
+- **Mac** — In Finder, open your home folder and go to `Library/Audio/Plug-Ins/VST3`.
+- **Windows** — Use `C:\Program Files\Common Files\VST3`. Keep the `Contents` folder inside `BP Align.vst3`.
 
 ## Align vocals
 
@@ -24,7 +31,9 @@ Choose **Align vocals** again to apply new settings. Each pass starts from the o
 
 ## Keyboard
 
-Tab and Shift Tab cycle through available controls. Return or Space activates a button. VoiceOver reads the guide name on the alignment button and announces completion or errors.
+Tab and Shift Tab cycle through available controls. Return or Space activates a button. The alignment button includes the guide name.
+
+VoiceOver announces actions, results and errors on Mac. On Windows, BP Align sends these messages directly to NVDA for speech and braille. If NVDA is unavailable, BP Align sends a Windows UI Automation notification. No separate controller DLL is needed.
 
 | Slider key | Action |
 | --- | --- |
@@ -39,7 +48,11 @@ Tab and Shift Tab cycle through available controls. Return or Space activates a 
 
 ## Build and test
 
-Use Xcode command line tools, Git and CMake 3.24 or newer. CMake fetches JUCE 8.0.14 and the Celemony ARA SDK 2.3.0.
+Install Git and CMake 3.24 or later. CMake fetches JUCE 8.0.14 and the Celemony ARA SDK 2.3.0.
+
+### Apple silicon
+
+Install the Xcode command line tools.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -47,6 +60,16 @@ cmake --build build --config Release --parallel 6
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The VST3 is in `build/BPAlign_artefacts/Release/VST3`. Copy the bundle into the user VST3 folder and rescan plug-ins in the host.
+### Windows x64
+
+Install Visual Studio 2022 with Desktop development with C++ and the Windows SDK. The SDK's MIDL compiler builds the [NVDA controller client](third_party/nvda_controller/README.md).
+
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release --parallel 3
+ctest --test-dir build -C Release --output-on-failure
+```
+
+Both builds put the VST3 in `build/BPAlign_artefacts/Release/VST3`.
 
 The timing test checks onset alignment, pitch, duration and stereo coherence. The offline host test binds two instances to separate ARA documents, checks editor accessibility, renders the original and aligned audio, and verifies project recall and sample-rate conversion.

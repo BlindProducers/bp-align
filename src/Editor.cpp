@@ -1,4 +1,7 @@
 #include "Plugin.h"
+#if JUCE_WINDOWS
+ #include "WindowsAnnouncements.h"
+#endif
 
 namespace
 {
@@ -6,10 +9,6 @@ using namespace juce;
 const Colour canvas (0xff10151e), panel (0xff1a2331), line (0xff344156), ink (0xfff0f5ff),
              soft (0xffb3c2d7), mint (0xff6be9c2), violet (0xffb2a1ff), focus (0xffffd991);
 Font type (float size, bool bold = false) { return Font (FontOptions (size, bold ? Font::bold : Font::plain)); }
-void speak (const String& s)
-{
-    if (s.isNotEmpty()) AccessibilityHandler::postAnnouncement (s, AccessibilityHandler::AnnouncementPriority::high);
-}
 bool reserved (const KeyPress& key)
 {
     auto m = key.getModifiers();
@@ -199,6 +198,9 @@ public:
         compare.onClick = [this]
         {
             owner.audition (compare.getToggleState());
+           #if JUCE_WINDOWS
+            speak (compare.getToggleState() ? "Playing original" : "Playing aligned");
+           #endif
             repaint();
         };
         remove.onClick = [this] { requested = false; owner.clear (choice); refresh(); speak ("Alignment cleared"); };
@@ -311,6 +313,22 @@ private:
         c.setWantsKeyboardFocus (true);
         c.setTitle (title);
         if (auto* b = dynamic_cast<TextButton*> (&c)) b->setButtonText (title);
+    }
+    void speak (const String& text)
+    {
+        if (text.isEmpty()) return;
+       #if JUCE_WINDOWS
+        const auto* messageText = text.toWideCharPointer();
+        if (announcements::speakWithNvda (messageText)) return;
+        auto* source = Component::getCurrentlyFocusedComponent();
+        if (! source || ! isParentOf (source))
+            source = isFocusContainer() ? this : getParentComponent();
+        if (source)
+            if (auto* handler = source->getAccessibilityHandler())
+                announcements::notifyUIAutomation (handler->getNativeImplementation(), messageText);
+       #else
+        AccessibilityHandler::postAnnouncement (text, AccessibilityHandler::AnnouncementPriority::high);
+       #endif
     }
     void refresh()
     {

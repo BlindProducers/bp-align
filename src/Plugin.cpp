@@ -217,7 +217,7 @@ private:
                     auto& edit = result->edit;
                     if (guide) match (edit, rec->frames, sections, *guide);
                     if (! edit.map.empty())
-                        result->audio = apply (rec->audio, edit.map, (float) edit.strength / 100);
+                        result->audio = timing::apply (rec->audio, edit.map, (float) edit.strength / 100);
                 }
                 catch (...) { result->failed = true; }
             }

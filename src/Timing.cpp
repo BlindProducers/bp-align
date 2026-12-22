@@ -1,5 +1,7 @@
 #include "Timing.h"
-#include <Accelerate/Accelerate.h>
+#if defined (BP_ALIGN_ACCELERATE)
+ #include <Accelerate/Accelerate.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -10,6 +12,42 @@ namespace
 {
 float square (float x) { return x * x; }
 float unit (float x) { return std::clamp (x, 0.f, 1.f); }
+
+float sumSquares (const float* x, int length)
+{
+    float result = 0;
+   #if defined (BP_ALIGN_ACCELERATE)
+    vDSP_svesq (x, 1, &result, length);
+   #else
+    for (int i = 0; i < length; ++i) result += square (x[i]);
+   #endif
+    return result;
+}
+
+void correlate (const float* samples, const float* reference, float* dots, int count, int length)
+{
+   #if defined (BP_ALIGN_ACCELERATE)
+    vDSP_conv (samples, 1, reference, 1, dots, 1, count, length);
+   #else
+    // Accumulate adjacent offsets together so the compiler can vectorise across them.
+    constexpr int width = 16;
+    int offset = 0;
+    for (; offset + width <= count; offset += width)
+    {
+        float sums[width] {};
+        for (int i = 0; i < length; ++i)
+            for (int j = 0; j < width; ++j)
+                sums[j] += samples[offset + i + j] * reference[i];
+        std::copy_n (sums, width, dots + offset);
+    }
+    for (; offset < count; ++offset)
+    {
+        float sum = 0;
+        for (int i = 0; i < length; ++i) sum += samples[offset + i] * reference[i];
+        dots[offset] = sum;
+    }
+   #endif
+}
 
 float distance (const Frame& a, const Frame& b)
 {
@@ -147,7 +185,8 @@ Audio apply (const Audio& in, const Map& offsets, float strength)
     const int hop = (int) std::round (in.rate * 0.012);
     const int search = (int) std::round (in.rate * 0.009);
     if (offsets.empty() || strength <= 0 || n < hop * 3) return in;
-    Audio out { in.rate, std::vector<std::vector<float>> (in.channels.size(), std::vector<float> (n)) };
+    Audio out { in.rate, std::vector<std::vector<float>> (in.channels.size()) };
+    for (auto& channel : out.channels) channel.resize (n);
     std::vector<float> fade (hop), dots (search * 2 + 1);
     for (int k = 0; k < hop; ++k)
         fade[k] = (float) (0.5 - 0.5 * std::cos (std::numbers::pi * k / hop));
@@ -175,17 +214,14 @@ Audio apply (const Audio& in, const Map& offsets, float strength)
             float energy = 0;
             for (const auto& c : in.channels)
             {
-                float e;
-                vDSP_svesq (c.data() + t + old, 1, &e, hop);
+                const float e = sumSquares (c.data() + t + old, hop);
                 if (e > energy) { samples = c.data() + t; energy = e; }
             }
             shift = target;
             if (energy > 1.e-9f)
             {
-                vDSP_conv (samples + lo, 1, samples + old, 1, dots.data(), 1, hi - lo + 1, hop);
-                float e;
-                vDSP_svesq (samples + lo, 1, &e, hop);
-                double running = e;
+                correlate (samples + lo, samples + old, dots.data(), hi - lo + 1, hop);
+                double running = sumSquares (samples + lo, hop);
                 float best = -10;
                 for (int d = lo; d <= hi; ++d)
                 {

@@ -1,0 +1,62 @@
+name: Build and test BP Align
+
+on:
+  push:
+    branches: [main, windows-support]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bp-align-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - run: cmake --build build --config Release --parallel 3
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Check the VST3 bundle and package it
+        run: |
+          $bundle = 'build/BPAlign_artefacts/Release/VST3/BP Align.vst3'
+          if (!(Test-Path "$bundle/Contents/x86_64-win/BP Align.vst3")) { throw 'Missing x64 plug-in' }
+          $info = Get-Content -Raw "$bundle/Contents/Resources/moduleinfo.json" | ConvertFrom-Json
+          if ($info.Classes.Category -notcontains 'ARA Main Factory Class') { throw 'Missing ARA factory' }
+          New-Item -ItemType Directory -Path 'dist/BP Align'
+          Copy-Item -Recurse $bundle 'dist/BP Align/'
+          Copy-Item README.md 'dist/BP Align/'
+          Copy-Item third_party/nvda_controller/LICENSE 'dist/BP Align/NVDA-LICENSE.txt'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BP Align - Windows x64
+          path: dist/
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --parallel 3
+      - run: ctest --test-dir build --output-on-failure
+      - name: Check and package the Apple silicon VST3
+        run: |
+          bundle="build/BPAlign_artefacts/Release/VST3/BP Align.vst3"
+          test "$(lipo -archs "$bundle/Contents/MacOS/BP Align")" = arm64
+          grep -q 'ARA Main Factory Class' "$bundle/Contents/Resources/moduleinfo.json"
+          mkdir -p 'dist/BP Align'
+          ditto "$bundle" 'dist/BP Align/BP Align.vst3'
+          cp README.md 'dist/BP Align/'
+          ditto -c -k --keepParent 'dist/BP Align' 'BP Align - Apple silicon.zip'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BP Align - Apple silicon
+          path: BP Align - Apple silicon.zip
+          archive: false
+          if-no-files-found: error

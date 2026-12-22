@@ -1,5 +1,4 @@
 #include "Plugin.h"
-#include <CoreFoundation/CoreFoundation.h>
 #include <fstream>
 #include <iostream>
 
@@ -99,7 +98,8 @@ struct Instance
     {
         for (int i = 0; i < 3000; ++i)
         {
-            CFRunLoopRunInMode (kCFRunLoopDefaultMode, 0.01, false);
+            Thread::sleep (10);
+            Timer::callPendingTimersSynchronously();
             auto state = processor->view (choice);
             if (state.canCopy) return state;
             expect (state.error.isEmpty(), state.error.toRawUTF8());

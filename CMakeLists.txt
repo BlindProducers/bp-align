@@ -1,9 +1,15 @@
 cmake_minimum_required(VERSION 3.24)
-set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "" FORCE)
-set(CMAKE_OSX_DEPLOYMENT_TARGET 13.0 CACHE STRING "")
+if(CMAKE_HOST_APPLE)
+    set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "" FORCE)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET 13.0 CACHE STRING "")
+endif()
 project(BPAlign VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    add_compile_options(/utf-8 /bigobj)
+endif()
 include(FetchContent)
 FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
     GIT_TAG 8.0.14 GIT_SHALLOW TRUE)
@@ -14,8 +20,14 @@ juce_set_ara_sdk_path("${ara_sdk_SOURCE_DIR}")
 
 add_library(timing STATIC src/Timing.cpp)
 target_include_directories(timing PUBLIC src)
-target_link_libraries(timing PUBLIC "-framework Accelerate")
-target_compile_options(timing PRIVATE -Wall -Wextra)
+if(APPLE)
+    target_compile_definitions(timing PRIVATE BP_ALIGN_ACCELERATE=1)
+    target_link_libraries(timing PRIVATE "-framework Accelerate")
+endif()
+if(NOT MSVC)
+    target_compile_options(timing PRIVATE -Wall -Wextra)
+endif()
+
 juce_add_plugin(BPAlign
     COMPANY_NAME "Blind Producers" PRODUCT_NAME "BP Align"
     PLUGIN_MANUFACTURER_CODE BlPr PLUGIN_CODE BpAl
@@ -26,6 +38,12 @@ target_sources(BPAlign PRIVATE src/Plugin.cpp src/Editor.cpp)
 target_compile_definitions(BPAlign PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(BPAlign PRIVATE timing juce::juce_audio_processors juce::juce_audio_formats
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+if(WIN32)
+    include(third_party/nvda_controller/client.cmake)
+    target_sources(BPAlign PRIVATE src/WindowsAnnouncements.cpp)
+    target_link_libraries(BPAlign PRIVATE nvda_client UIAutomationCore oleaut32)
+endif()
 
 enable_testing()
 add_executable(checkTiming tests/Timing.cpp)

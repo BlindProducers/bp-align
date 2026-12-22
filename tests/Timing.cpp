@@ -34,10 +34,10 @@ int main()
         const auto ref = analyse (guide), dub = analyse (backing);
         const auto map = align (ref, dub, 150);
         check (! map.empty(), "No alignment");
-        auto wet = apply (backing, map, 1);
+        auto wet = timing::apply (backing, map, 1);
         check (wet.size() == backing.size(), "Duration changed");
-        check (apply (backing, map, 0).channels == backing.channels, "Zero strength changed audio");
-        check (apply (backing, align (dub, dub, 200), 1).channels == backing.channels, "Identity changed audio");
+        check (timing::apply (backing, map, 0).channels == backing.channels, "Zero strength changed audio");
+        check (timing::apply (backing, align (dub, dub, 200), 1).channels == backing.channels, "Identity changed audio");
         for (int i = 0; i < wet.size(); ++i)
             check (wet.channels[0][i] == -2 * wet.channels[1][i], "Stereo image changed");
         const auto result = analyse (wet);
