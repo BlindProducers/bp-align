@@ -214,9 +214,10 @@ private:
             {
                 try
                 {
+                    ScopedNoDenormals noDenormals;
                     auto& edit = result->edit;
                     if (guide) match (edit, rec->frames, sections, *guide);
-                    if (! edit.map.empty())
+                    if (! edit.map.empty() && edit.strength > 0)
                         result->audio = timing::apply (rec->audio, edit.map, (float) edit.strength / 100);
                 }
                 catch (...) { result->failed = true; }
@@ -259,7 +260,12 @@ private:
             rec->loaded.store (true);
             rec->loaded.notify_all();
             if (! rec->failed)
-                try { rec->frames = analyse (rec->audio); } catch (...) {}
+                try
+                {
+                    ScopedNoDenormals noDenormals;
+                    rec->frames = analyse (rec->audio);
+                }
+                catch (...) {}
             rec->analysed.store (true);
         });
         for (auto* m : s.getAudioModifications<Modification>())

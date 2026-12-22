@@ -1,6 +1,8 @@
 #include "Timing.h"
 #if defined (BP_ALIGN_ACCELERATE)
  #include <Accelerate/Accelerate.h>
+#elif defined (_M_X64)
+ #include <xmmintrin.h>
 #endif
 #include <algorithm>
 #include <cmath>
@@ -29,17 +31,27 @@ void correlate (const float* samples, const float* reference, float* dots, int c
    #if defined (BP_ALIGN_ACCELERATE)
     vDSP_conv (samples, 1, reference, 1, dots, 1, count, length);
    #else
-    // Accumulate adjacent offsets together so the compiler can vectorise across them.
-    constexpr int width = 16;
     int offset = 0;
-    for (; offset + width <= count; offset += width)
+   #if defined (_M_X64)
+    // Four independent accumulators compare 16 splice positions using baseline x64 SIMD.
+    for (; offset + 16 <= count; offset += 16)
     {
-        float sums[width] {};
+        auto a = _mm_setzero_ps(), b = a, c = a, d = a;
         for (int i = 0; i < length; ++i)
-            for (int j = 0; j < width; ++j)
-                sums[j] += samples[offset + i + j] * reference[i];
-        std::copy_n (sums, width, dots + offset);
+        {
+            const auto* x = samples + offset + i;
+            const auto r = _mm_set1_ps (reference[i]);
+            a = _mm_add_ps (a, _mm_mul_ps (r, _mm_loadu_ps (x)));
+            b = _mm_add_ps (b, _mm_mul_ps (r, _mm_loadu_ps (x + 4)));
+            c = _mm_add_ps (c, _mm_mul_ps (r, _mm_loadu_ps (x + 8)));
+            d = _mm_add_ps (d, _mm_mul_ps (r, _mm_loadu_ps (x + 12)));
+        }
+        _mm_storeu_ps (dots + offset, a);
+        _mm_storeu_ps (dots + offset + 4, b);
+        _mm_storeu_ps (dots + offset + 8, c);
+        _mm_storeu_ps (dots + offset + 12, d);
     }
+   #endif
     for (; offset < count; ++offset)
     {
         float sum = 0;
