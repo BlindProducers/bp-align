@@ -163,7 +163,8 @@ public:
         setFocusContainerType (FocusContainerType::keyboardFocusContainer);
         setLookAndFeel (&style);
         setOpaque (true);
-        add (clips, "Vocal clip");
+        add (clips, "Item");
+        clips.setVisible (false);
         add (copy, "Use as guide");
         add (amount, "Alignment strength");
         add (span, "Maximum shift");
@@ -206,8 +207,22 @@ public:
         startTimerHz (16);
     }
     ~Editor() override { stopTimer(); owner.audition (false); setLookAndFeel (nullptr); }
+    void parentHierarchyChanged() override
+    {
+        // JUCE's VST3 wrapper is already an AXGroup on macOS. Make it the
+        // keyboard container so all controls are direct children of that group.
+        auto* wrapper = getHostContext() ? getParentComponent() : nullptr;
+        if (wrapper)
+        {
+            wrapper->setTitle (getTitle());
+            wrapper->setDescription (getDescription());
+            wrapper->setFocusContainerType (FocusContainerType::keyboardFocusContainer);
+        }
+        setFocusContainerType (wrapper ? FocusContainerType::none : FocusContainerType::keyboardFocusContainer);
+    }
     std::unique_ptr<AccessibilityHandler> createAccessibilityHandler() override
     {
+        if (! isFocusContainer()) return createIgnoredAccessibilityHandler (*this);
         return std::make_unique<AccessibilityHandler> (*this, AccessibilityRole::group);
     }
     void resized() override
@@ -301,12 +316,16 @@ private:
     {
         rev = owner.revision();
         state = owner.view (choice);
-        if (choice > state.clips.size()) { choice = 0; state = owner.view (0); }
+        if (choice > std::max (1, state.clips.size()) || (choice == 0 && state.clips.size() <= 1))
+        {
+            choice = 1;
+            state = owner.view (choice);
+        }
         if (names != state.clips)
         {
             names = state.clips;
             clips.clear (dontSendNotification);
-            clips.addItem ("All clips", 1);
+            clips.addItem ("All items", 1);
             clips.addItemList (names, 2);
             clips.setSelectedItemIndex (choice, dontSendNotification);
             clips.setVisible (names.size() > 1);
@@ -317,17 +336,18 @@ private:
         run.setTitle (state.guide.isEmpty() ? "Align vocals" : "Align vocals to " + state.guide);
         compare.setEnabled (state.edited && owner.isPlaybackRenderer());
         compare.setToggleState (owner.auditioning, dontSendNotification);
-        remove.setEnabled (state.edited || state.progress == "Aligning…");
+        remove.setEnabled (state.edited || state.aligning);
         message = state.progress.isNotEmpty() ? state.progress : state.error;
         StringArray details;
         if (state.vocal.isNotEmpty()) details.add (state.vocal);
         if (state.edited) details.add ("Aligned to " + state.appliedGuide);
         if (message.isNotEmpty()) details.add (message);
         setDescription (details.joinIntoString (", "));
-        if (requested && state.progress.isEmpty())
+        if (! isFocusContainer() && getParentComponent()) getParentComponent()->setDescription (getDescription());
+        if (requested && (state.completion.isNotEmpty() || state.progress.isEmpty()))
         {
             requested = false;
-            speak (message.isEmpty() ? "Vocals aligned" : message);
+            speak (state.completion);
         }
         repaint();
     }
@@ -352,7 +372,7 @@ private:
     StringArray names;
     View state;
     String message;
-    int rev{}, choice{}, cursor = -1;
+    int rev{}, choice = 1, cursor = -1;
     bool requested{};
 };
 }

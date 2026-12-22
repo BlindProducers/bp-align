@@ -5,13 +5,15 @@ BP Align matches the timing of a backing vocal to a lead. It runs as a JUCE VST3
 ## Align vocals
 
 1. Place the takes at their intended positions in the song. Enable BP Align as an ARA effect on the lead and each backing track.
-2. On the lead, choose **Use as guide**. If the editor lists several clips, select one or leave **All clips** selected.
+2. On the lead, choose **Use as guide**. BP Align selects the first item on the track. If the track has several items, use **Item** to choose another one or **All items**.
 3. On the backing track, choose **Align vocals**. Wait for “Vocals aligned” before saving or bouncing. Repeat for the other backing tracks.
 4. Toggle **Play original** during playback to compare the whole instance. Closing the editor returns to the aligned version. **Clear alignment** removes the selected edits.
 
 The guide is a snapshot of the original vocal’s timing and tone. Instances in the same host process share the last guide you copied, including across open projects. Copy it again after moving or editing the lead, switching songs, or reopening a project. Separate plug-in processes cannot share a guide.
 
-BP Align matches overlapping parts of the takes. If a single instance contains both guide and backing clips, select the lead before copying it. Then select **All clips** to align the other takes. Clips that share an ARA audio modification share its edits.
+BP Align matches overlapping parts of the takes. If one instance contains the lead and backing items, copy the lead first. Then choose **All items** to align the other takes. Items that share an ARA audio modification share its edits.
+
+If only some items match, BP Align announces a partial match. Items without a match keep their previous timing.
 
 ## Timing controls
 

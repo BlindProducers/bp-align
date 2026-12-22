@@ -5,11 +5,11 @@
 struct View
 {
     juce::StringArray clips;
-    juce::String vocal, guide, error, progress, appliedGuide;
+    juce::String vocal, guide, error, progress, appliedGuide, completion;
     std::array<float, 700> reference{}, original{}, aligned{};
     double start{}, duration{};
     int strength = 90, range = 150;
-    bool canAlign{}, canCopy{}, edited{};
+    bool canAlign{}, canCopy{}, edited{}, aligning{};
 };
 
 class AlignProcessor final : public juce::AudioProcessor, public juce::AudioProcessorARAExtension
@@ -36,6 +36,7 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
+    void updateTrackProperties (const TrackProperties&) override;
     View view (int choice) const;
     juce::String copyGuide (int choice);
     juce::String align (int choice, int strength, int range);
@@ -46,5 +47,7 @@ public:
     bool auditioning = false;
     int revision() const;
 private:
-    std::vector<juce::ARAPlaybackRegion*> regions (int choice) const;
+    juce::String trackName;
+    juce::uint64 lastRequest{};
+    std::vector<juce::ARAPlaybackRegion*> regions() const;
 };

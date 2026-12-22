@@ -95,16 +95,77 @@ struct Instance
         ext->playbackRendererInterface->addPlaybackRegion (ext->playbackRendererRef, region);
         processor->prepareToPlay (rate, 512);
     }
-    void wait()
+    View wait (int choice = 0)
     {
         for (int i = 0; i < 3000; ++i)
         {
             CFRunLoopRunInMode (kCFRunLoopDefaultMode, 0.01, false);
-            auto state = processor->view (0);
+            auto state = processor->view (choice);
+            if (state.canCopy) return state;
             expect (state.error.isEmpty(), state.error.toRawUTF8());
-            if (state.canCopy) return;
         }
         expect (false, "Timed out");
+        return {};
+    }
+    void checkItems()
+    {
+        auto& p = *processor;
+        p.releaseResources();
+        api->beginEditing (doc);
+        ARARegionSequenceProperties seq {sizeof (seq), "Other", 1, context, nullptr};
+        auto other = api->createRegionSequence (doc, reinterpret_cast<ARARegionSequenceHostRef> (&seq), &seq);
+        ARAAudioModificationProperties m {sizeof (m), "Earlier", "earlier"};
+        auto take = api->createAudioModification (doc, source, reinterpret_cast<ARAAudioModificationHostRef> (&m), &m);
+        ARAPlaybackRegionProperties r {sizeof (r), kARAPlaybackTransformationNoChanges, 0., 1., -2., 1.,
+                                       nullptr, other, "Earlier", nullptr};
+        auto item = api->createPlaybackRegion (doc, take, reinterpret_cast<ARAPlaybackRegionHostRef> (&r), &r);
+        api->endEditing (doc);
+        ext->playbackRendererInterface->addPlaybackRegion (ext->playbackRendererRef, item);
+        expect (p.view (1).vocal == "Earlier", "Items are out of time order");
+        p.updateTrackProperties ({{"Double"}, {}});
+        {
+            std::unique_ptr<AudioProcessorEditor> editor (p.createEditorAndMakeActive());
+            expect (editor != nullptr, "Could not reopen editor");
+            ComboBox* menu = nullptr;
+            for (auto* child : editor->getChildren())
+                if (auto* list = dynamic_cast<ComboBox*> (child)) menu = list;
+            expect (menu && menu->isVisible() && menu->getText().startsWith ("Double"), "Wrong default item");
+            expect (menu->getItemText (0) == "All items", "All items missing");
+            struct Context final : AudioProcessorEditorHostContext
+            {
+                std::unique_ptr<HostProvidedContextMenu> getContextMenuForParameter (const AudioProcessorParameter*) const override
+                {
+                    return {};
+                }
+            } hostContext;
+            Component wrapper;
+            editor->setHostContext (&hostContext);
+            wrapper.addAndMakeVisible (*editor);
+            expect (wrapper.getTitle() == "BP Align" && wrapper.isKeyboardFocusContainer()
+                    && editor->createAccessibilityHandler()->isIgnored() && menu->findFocusContainer() == &wrapper,
+                    "Nested editor group");
+            wrapper.removeChildComponent (editor.get());
+            editor->setHostContext (nullptr);
+            p.editorBeingDeleted (editor.get());
+        }
+        expect (p.align (0, 90, 150).isEmpty(), "Could not start multi-item alignment");
+        auto mixed = wait (2);
+        expect (! mixed.edited && mixed.error.isEmpty() && mixed.completion == "Vocals aligned. Some items had no match.",
+                "One unmatched item masked the result");
+        expect (p.view (1).edited && p.view (0).error.isEmpty(), "Missing successful alignment");
+        expect (p.align (2, 90, 150).isEmpty() && wait (2).error == "No matching vocals.", "Missing no-match result");
+        expect (p.align (1, 90, 150).isEmpty() && wait (0).completion == "Vocals aligned" && p.view (0).error.isEmpty(),
+                "Previous no-match leaked into later request");
+        expect (p.copyGuide (2).isEmpty() && p.align (1, 90, 150).isEmpty(), "Could not retry with another guide");
+        const auto retry = wait (1);
+        expect (retry.edited && retry.completion == "No new match. Previous alignment kept.", "Existing edit misreported");
+        ext->playbackRendererInterface->removePlaybackRegion (ext->playbackRendererRef, item);
+        api->beginEditing (doc);
+        api->destroyPlaybackRegion (doc, item);
+        api->destroyAudioModification (doc, take);
+        api->destroyRegionSequence (doc, other);
+        api->endEditing (doc);
+        p.prepareToPlay (rate, 512);
     }
     std::vector<float> play (double start)
     {
@@ -147,18 +208,18 @@ int main (int argc, char** argv)
         double offset = argc >= 5 ? std::atof (argv[4]) : 0;
         Instance lead ("Main vocal", argc >= 4 ? argv[1] : nullptr, 0, 0);
         Instance dub ("Double", argc >= 4 ? argv[2] : nullptr, offset, 2205);
-        lead.wait();
-        dub.wait();
+        expect (lead.wait().error.isEmpty() && dub.wait().error.isEmpty(), "Could not read vocals");
         expect (lead.processor->copyGuide (0).isEmpty(), "Guide failed");
         auto& p = *dub.processor;
         expect (p.align (0, 90, 150).isEmpty(), "Match failed");
-        dub.wait();
-        expect (p.view (0).edited, "No edit");
+        const auto initial = dub.wait();
+        expect (initial.edited && initial.error.isEmpty() && initial.completion == "Vocals aligned", "No edit");
         auto result = dub.play (offset);
         expect (result != dub.input, "No timing changes");
         if (argc >= 4) std::ofstream (argv[3], std::ios::binary).write ((char*) result.data(), (std::streamsize) result.size() * 4);
         {
             std::unique_ptr<AudioProcessorEditor> editor (p.createEditorAndMakeActive());
+            expect (editor != nullptr, "Could not open editor");
             auto root = editor->createAccessibilityHandler();
             expect (root->getRole() == AccessibilityRole::group && editor->getTitle() == "BP Align", "Editor group missing");
             const auto stops = KeyboardFocusTraverser().getAllComponents (editor.get());
@@ -196,6 +257,7 @@ int main (int argc, char** argv)
                 FileOutputStream out (png);
                 PNGImageFormat().writeImageToStream (editor->createComponentSnapshot (editor->getLocalBounds()), out);
             }
+            p.editorBeingDeleted (editor.get());
         }
         p.audition (true);
         expect (dub.play (offset) == dub.input, "Original differs");
@@ -228,6 +290,7 @@ int main (int argc, char** argv)
             }
         }
         expect (energy > 0 && error < 0.001, "48 kHz resampling");
+        if (argc == 1) dub.checkItems();
         std::cout << "ARA playback, editor controls, original, clear and archive recall passed\n";
     }
     factory->uninitializeARA();

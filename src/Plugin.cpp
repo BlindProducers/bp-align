@@ -63,12 +63,14 @@ struct Render
     std::atomic<bool> done{};
     bool failed{};
 };
+enum class Match { pending, aligned, missed, failed };
 struct Modification final : ARAAudioModification
 {
     using ARAAudioModification::ARAAudioModification;
     const uint64 id = ++nextID;
     std::shared_ptr<Render> current, pending;
-    String error;
+    uint64 requestID{};
+    Match match = Match::pending;
     Source& source() const { return *getAudioSource<Source>(); }
 };
 Modification& mod (const Region& r) { return *r.getAudioModification<Modification>(); }
@@ -183,17 +185,18 @@ public:
     {
         m.pending.reset();
         m.current = std::move (result);
-        m.error.clear();
+        if (! m.current) m.requestID = 0;
         refresh();
         m.notifyContentChanged (ARAContentUpdateScopes::samplesAreAffected(), true);
         for (auto* r : m.getPlaybackRegions())
             r->notifyContentChanged (ARAContentUpdateScopes::samplesAreAffected(), true);
     }
-    void request (Modification& m, Edit edit, std::vector<Segment> sections, std::shared_ptr<const Guide> guide)
+    void request (uint64 id, Modification& m, Edit edit, std::vector<Segment> sections, std::shared_ptr<const Guide> guide)
     {
         m.pending = std::make_shared<Render>();
         m.pending->edit = std::move (edit);
-        m.error.clear();
+        m.requestID = id;
+        m.match = Match::pending;
         render (m.source().recording, m.pending, std::move (sections), std::move (guide));
         ++revisionNumber;
     }
@@ -272,7 +275,7 @@ private:
     {
         m.pending.reset();
         m.current.reset();
-        m.error.clear();
+        m.requestID = 0;
         if (edit.map.empty()) return;
         if (auto rec = m.source().recording)
         {
@@ -302,9 +305,13 @@ private:
                 if (! m->pending) continue;
                 if (! m->pending->done) { waiting = true; continue; }
                 auto result = std::move (m->pending);
-                if (result->failed) m->error = "Alignment failed.";
-                else if (result->edit.map.empty()) m->error = "No matching vocals.";
-                else change (*m, std::move (result));
+                if (result->failed) m->match = Match::failed;
+                else if (result->edit.map.empty()) m->match = Match::missed;
+                else
+                {
+                    m->match = Match::aligned;
+                    change (*m, std::move (result));
+                }
                 ++revisionNumber;
             }
         }
@@ -319,6 +326,7 @@ private:
         {
             m->pending.reset();
             m->current.reset();
+            m->requestID = 0;
             deferred.erase (m);
         }
     }
@@ -579,7 +587,17 @@ void AlignProcessor::setStateInformation (const void* data, int bytes)
     range = jlimit (20, 500, in.readInt());
 }
 
-std::vector<Region*> AlignProcessor::regions (int choice) const
+void AlignProcessor::updateTrackProperties (const TrackProperties& properties)
+{
+    const auto name = properties.name.value_or (String()).trim();
+    if (name != trackName)
+    {
+        trackName = name;
+        ++revisionNumber;
+    }
+}
+
+std::vector<Region*> AlignProcessor::regions() const
 {
     std::vector<Region*> all;
     if (auto* p = getPlaybackRenderer()) all = p->getPlaybackRegions();
@@ -588,10 +606,27 @@ std::vector<Region*> AlignProcessor::regions (int choice) const
             for (auto* seq : v->getDocumentController()->getDocument<ARADocument>()->getRegionSequences())
                 for (auto* r : seq->getPlaybackRegions()) all.push_back (r);
     std::stable_sort (all.begin(), all.end(), [] (auto* a, auto* b) { return a->getStartInPlaybackTime() < b->getStartInPlaybackTime(); });
-    if (choice == 0) return all;
-    if (isPositiveAndBelow (choice - 1, (int) all.size())) return {all[(size_t) choice - 1]};
-    return {};
+    // A shared ARA document can list several tracks. Prefer this instance's
+    // track for the default item, keeping all other items available by name.
+    if (! trackName.isEmpty())
+        std::stable_partition (all.begin(), all.end(), [&] (const Region* r)
+        {
+            auto* sequence = r->getRegionSequence();
+            if (! sequence) return false;
+            const char* name = sequence->getName();
+            return name && trackName.equalsIgnoreCase (String::fromUTF8 (name).trim());
+        });
+    return all;
 }
+static std::vector<Region*> selectItems (std::vector<Region*> all, int choice)
+{
+    if (choice == 0) return all;
+    if (! isPositiveAndBelow (choice - 1, (int) all.size())) return {};
+    all.front() = all[(size_t) choice - 1];
+    all.resize (1);
+    return all;
+}
+
 int AlignProcessor::revision() const { return revisionNumber; }
 
 View AlignProcessor::view (int choice) const
@@ -599,17 +634,39 @@ View AlignProcessor::view (int choice) const
     View v;
     v.strength = strength;
     v.range = range;
-    auto all = regions (0);
+    auto all = regions();
+    bool matched = false, missed = false, failed = false, kept = false, pending = false;
     for (auto* r : all)
+    {
         v.clips.add (nameOf (*r) + "  " + String (r->getStartInPlaybackTime(), 2) + " s");
-    const auto selected = regions (choice);
+        const auto& m = mod (*r);
+        if (! lastRequest || m.requestID != lastRequest) continue;
+        switch (m.match)
+        {
+            case Match::pending: pending = true; break;
+            case Match::aligned: matched = true; break;
+            case Match::missed:  missed = true; kept |= m.current != nullptr; break;
+            case Match::failed:  failed = true; break;
+        }
+    }
+    // Announce the whole request once, even if the user has since changed items.
+    if (! pending)
+    {
+        if (matched)
+            v.completion = failed ? "Vocals aligned. Some items failed."
+                         : missed ? "Vocals aligned. Some items had no match." : "Vocals aligned";
+        else if (failed) v.completion = "Alignment failed.";
+        else if (missed) v.completion = kept ? "No new match. Previous alignment kept." : "No matching vocals.";
+    }
+    const auto selected = selectItems (std::move (all), choice);
     if (selected.empty())
     {
-        v.error = isBoundToARA() ? "No ARA clips." : "ARA is unavailable.";
+        v.error = isBoundToARA() ? "No ARA items." : "ARA is unavailable.";
         return v;
     }
-    v.vocal = selected.size() == 1 ? nameOf (*selected.front()) : String ((int) selected.size()) + " clips";
+    v.vocal = selected.size() == 1 ? nameOf (*selected.front()) : String ((int) selected.size()) + " items";
     v.start = selected.front()->getStartInPlaybackTime();
+    for (auto* r : selected) v.start = std::min (v.start, r->getStartInPlaybackTime());
     for (auto* r : selected) v.duration = std::max (v.duration, r->getStartInPlaybackTime() + r->getDurationInPlaybackTime() - v.start);
     bool ready = true, hasTarget = false;
     auto plot = [&] (auto& peaks, const Track& track, const Segment& s, const Edit* edit)
@@ -647,8 +704,9 @@ View AlignProcessor::view (int choice) const
             continue;
         }
         if (rec->failed || rec->frames.empty()) { v.error = "Could not read audio."; ready = false; continue; }
-        if (m.pending || (m.current && ! m.current->done)) { v.progress = "Aligning…"; ready = false; }
-        if (m.error.isNotEmpty()) v.error = m.error;
+        if (m.pending || (m.current && ! m.current->done)) { v.aligning = true; ready = false; }
+        if (lastRequest && m.requestID == lastRequest && (! matched || failed) && v.error.isEmpty())
+            v.error = v.completion;
         if (m.current)
         {
             v.edited = true;
@@ -658,15 +716,16 @@ View AlignProcessor::view (int choice) const
         plot (v.original, rec->frames, Segment (*r), nullptr);
         plot (v.aligned, rec->frames, Segment (*r), m.current ? &m.current->edit : nullptr);
     }
-    v.canCopy = ready;
-    v.canAlign = ready && hasTarget;
+    if (v.aligning || pending) v.progress = "Aligning…";
+    v.canCopy = ready && ! pending;
+    v.canAlign = ready && ! pending && hasTarget;
     return v;
 }
 
 String AlignProcessor::copyGuide (int choice)
 {
-    auto selection = regions (choice);
-    if (selection.empty()) return "No ARA clips.";
+    auto selection = selectItems (regions(), choice);
+    if (selection.empty()) return "No ARA items.";
     auto g = std::make_shared<Guide>();
     g->name = nameOf (*selection.front());
     if (selection.size() > 1) g->name += " + " + String ((int) selection.size() - 1);
@@ -680,6 +739,7 @@ String AlignProcessor::copyGuide (int choice)
         if (! snapshot) snapshot = std::make_shared<const Track> (rec->frames);
         g->parts.emplace_back (*r, m.id, snapshot);
     }
+    lastRequest = 0;
     clipboard = g;
     ++revisionNumber;
     return {};
@@ -688,7 +748,7 @@ String AlignProcessor::copyGuide (int choice)
 String AlignProcessor::align (int choice, int amount, int span)
 {
     if (! clipboard) return "No guide.";
-    auto selected = regions (choice);
+    auto selected = selectItems (regions(), choice);
     std::map<Modification*, std::vector<Segment>> groups;
     for (auto* r : selected)
     {
@@ -701,15 +761,17 @@ String AlignProcessor::align (int choice, int amount, int span)
     }
     if (groups.empty()) return "No backing vocals.";
     auto& controller = Controller::of (*selected.front());
+    lastRequest = ++nextID;
     for (auto& [m, segments] : groups)
-        controller.request (*m, {{}, clipboard->name, amount, span}, std::move (segments), clipboard);
+        controller.request (lastRequest, *m, {{}, clipboard->name, amount, span}, std::move (segments), clipboard);
     audition (false);
     return {};
 }
 void AlignProcessor::clear (int choice)
 {
-    for (auto* r : regions (choice))
-        if (auto& m = mod (*r); m.current || m.pending || m.error.isNotEmpty()) Controller::of (*r).change (m, {});
+    lastRequest = 0;
+    for (auto* r : selectItems (regions(), choice))
+        if (auto& m = mod (*r); m.current || m.pending) Controller::of (*r).change (m, {});
     audition (false);
 }
 void AlignProcessor::audition (bool value)
