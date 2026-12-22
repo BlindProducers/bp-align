@@ -1,54 +1,78 @@
 # BP Align
 
-BP Align matches the timing of a backing vocal to a lead. It requires a VST3 host with ARA 2 support on macOS 13 or later (Apple silicon) or Windows 10 version 1803 or later (x64). A regular VST3 insert without ARA passes audio through unchanged.
+BP Align is a VST3 plug-in by Blind Producers that aligns doubles, harmonies and backing vocals to a lead vocal. It adjusts the timing of each take while preserving its pitch. The host saves the alignment with the project and leaves the original audio files untouched.
 
-## Install
+## Download and install
 
-Copy the entire **BP Align.vst3** folder to the plug-in folder for your system, then rescan plug-ins in the host.
+BP Align requires a host that supports **ARA 2 with VST3**. Without ARA, the plug-in passes audio through unchanged.
 
-- **Mac** — In Finder, hold Option, open **Go** and choose **Library**. Open **Audio → Plug-Ins → VST3**.
-- **Windows** — Use `C:\Program Files\Common Files\VST3`. Keep the `Contents` folder inside `BP Align.vst3`.
-
-## Align vocals
-
-1. Place the takes at their intended positions in the song. Enable BP Align as an ARA effect on the lead and each backing track.
-2. On the lead, choose **Use as guide**. BP Align selects the first item on the track. If the track has several items, use **Item** to choose another one or **All items**.
-3. On the backing track, choose **Align vocals**. While it runs, **Check progress** repeats the current status. Wait for “Vocals aligned” before saving or bouncing. Repeat for the other backing tracks.
-4. Toggle **Play original** during playback to compare the whole instance. Closing the editor returns to the aligned version. **Clear alignment** removes the selected edits.
-
-The guide is a snapshot of the original vocal’s timing and tone. Instances in the same host process share the last guide you copied, including across open projects. Copy it again after moving or editing the lead, switching songs, or reopening a project. Separate plug-in processes cannot share a guide.
-
-BP Align matches overlapping parts of the takes. If one instance contains the lead and backing items, copy the lead first. Then choose **All items** to align the other takes. Items that share an ARA audio modification share its edits.
-
-If only some items match, BP Align announces a partial match. Items without a match keep their previous timing.
-
-## Timing controls
-
-- **Alignment strength** sets how far the backing vocal moves toward the guide. The default is 90%. At 0% the backing vocal keeps its timing.
-- **Maximum shift** limits the search to either side of each syllable. The default is 150 ms. Lower it if nearby syllables get swapped. Raise it for loose doubles.
-
-Choose **Align vocals** again to apply new settings. Each pass starts from the original recording. The project saves the timing map with the ARA edit. The original files stay untouched.
-
-## Keyboard
-
-Tab and Shift Tab cycle through available controls. Return or Space activates a button. The alignment button includes the guide name.
-
-VoiceOver announces actions, results and errors on Mac. On Windows, BP Align sends these messages directly to NVDA for speech and braille. If NVDA is unavailable, BP Align sends a Windows UI Automation notification. No separate controller DLL is needed.
-
-| Slider key | Action |
+| System | Installer |
 | --- | --- |
-| Up or Right | Increase by 5% or 10 ms |
-| Down or Left | Decrease by 5% or 10 ms |
-| Shift with an arrow | Change by 1% or 1 ms |
-| Page Up or Page Down | Change by 25% or 50 ms |
-| Home or End | Go to the minimum or maximum |
-| Backspace or Delete | Reset to the default |
-| Return | Type a value and press Return to apply |
-| Escape | Cancel typing |
+| macOS 13 or later on Apple silicon | [Download BP Align for Mac (PKG)](https://github.com/BlindProducers/bp-align/releases/latest/download/BP-Align-macOS-arm64.pkg) |
+| Windows 10 version 1803 or later on x64 | [Download BP Align for Windows (EXE)](https://github.com/BlindProducers/bp-align/releases/latest/download/BP-Align-Windows-x64.exe) |
 
-## Build and test
+Run the installer, then open your host and rescan plug-ins. Both installers are unsigned. The Mac plug-in is ad hoc signed and has not been notarized.
 
-Install Git and CMake 3.24 or later. CMake fetches JUCE 8.0.14 and the Celemony ARA SDK 2.3.0.
+The installer places **BP Align.vst3** and a copy of this guide in your user VST3 folder. If BP Align does not appear, check that your host scans this folder.
+
+- **Mac** — In Finder, hold Option and choose **Go → Library**, then open **Audio → Plug-Ins → VST3**.
+- **Windows** — Open `%LOCALAPPDATA%\Programs\Common\VST3` in File Explorer.
+
+[Release notes and previous versions](https://github.com/BlindProducers/bp-align/releases)
+
+## Align a backing vocal
+
+1. Place the lead and backing takes at their intended positions in the song. BP Align compares only the sections that overlap on the timeline.
+2. Enable BP Align as an ARA effect on both tracks.
+3. On the lead track, choose **Use as guide**. The guide captures the phrasing of the original take.
+4. On the backing track, choose **Align vocals**. The button changes to **Check progress** while BP Align works. Wait for **Vocals aligned** before saving or exporting.
+5. During playback, toggle **Play original** to compare the original and aligned audio for all items in that instance. Closing the editor returns to the aligned version.
+
+Repeat step 4 for each additional backing track. To remove an edit, select the affected item and choose **Clear alignment**.
+
+### Choose items
+
+BP Align selects the first item on the track. If the host provides several items, use **Item** to select a different take or **All items**. In REAPER, an item is a clip on the project timeline.
+
+If the lead and backing takes appear in the same instance, select the lead and choose **Use as guide**. Then select **All items** and choose **Align vocals**. BP Align skips the guide. Items that share an ARA audio modification share the same edit.
+
+### Adjust the timing
+
+| Control | Range | Default | When to change it |
+| --- | --- | --- | --- |
+| Alignment strength | 0–100% | 90% | Lower it to keep more of the backing singer’s phrasing. At 0%, the original timing stays intact. |
+| Maximum shift | 20–500 ms | 150 ms | Raise it for takes that drift farther apart. Lower it if BP Align matches a syllable to a nearby one. |
+
+Choose **Align vocals** again after changing either control. Each pass starts from the original recording.
+
+## Keyboard and screen readers
+
+BP Align supports VoiceOver on macOS and sends announcements directly to NVDA for speech and braille on Windows. If NVDA is unavailable, BP Align sends a Windows UI Automation notification.
+
+**Tab** and **Shift+Tab** cycle through available controls. **Enter** or **Space** activates a button. The screen reader includes the guide name when it reads the alignment button.
+
+| Slider shortcut | Action |
+| --- | --- |
+| Up or Right | Increase strength by 5% or maximum shift by 10 ms |
+| Down or Left | Decrease strength by 5% or maximum shift by 10 ms |
+| Shift + Arrow | Adjust by 1% or 1 ms |
+| Page Up or Page Down | Adjust by 25% or 50 ms |
+| Home or End | Jump to the minimum or maximum |
+| Backspace or Delete | Restore the default |
+| Enter or Return | Type a value, then press the same key to apply it |
+| Escape | Cancel text entry |
+
+## Troubleshooting
+
+**The guide is missing or out of date.** Choose **Use as guide** again after editing the lead, switching songs or reopening a project. Instances in the same host process share the last guide, even across projects. Instances in separate processes cannot share a guide.
+
+**No matching vocals.** Check that the selected items contain the same phrase and overlap on the timeline. If the backing vocal starts well before or after the lead, try a larger **Maximum shift**.
+
+**Only some items aligned.** BP Align keeps successful edits and reports a partial match. Unmatched items retain their previous timing. Select an individual item to retry it.
+
+## Build from source
+
+Use Git, CMake 3.24 or later and a C++20 compiler. CMake fetches JUCE 8.0.14 and the Celemony ARA SDK 2.3.0.
 
 ### Apple silicon
 
@@ -56,13 +80,13 @@ Install the Xcode command line tools.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release --parallel 6
-ctest --test-dir build -C Release --output-on-failure
+cmake --build build --parallel 4
+ctest --test-dir build --output-on-failure
 ```
 
 ### Windows x64
 
-Install Visual Studio 2022 with Desktop development with C++ and the Windows SDK. The SDK's MIDL compiler builds the NVDA controller client from the files in `third_party/nvda_controller`.
+Install Visual Studio 2022 with **Desktop development with C++** and the Windows SDK. The SDK’s MIDL compiler builds the NVDA controller interface.
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
@@ -70,6 +94,4 @@ cmake --build build --config Release --parallel 3
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Both builds put the VST3 in `build/BPAlign_artefacts/Release/VST3`.
-
-The timing test checks onset alignment, pitch, duration and stereo coherence. The offline host test binds two instances to separate ARA documents, checks editor accessibility, renders the original and aligned audio, and verifies project recall and sample-rate conversion. On Windows it also checks UI Automation names and control patterns, and captures speech and braille messages at the NVDA controller interface.
+Both builds write the plug-in to `build/BPAlign_artefacts/Release/VST3`. The [release workflow](https://github.com/BlindProducers/bp-align/actions/workflows/release.yml) builds both installers on each push to `main`. It runs timing, ARA and accessibility tests, installs each package on a clean runner and checks the installed plug-in with Steinberg’s VST3 validator before publishing both downloads together.
