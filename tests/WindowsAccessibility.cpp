@@ -75,5 +75,5 @@ bool checkWindowsAccessibility (juce::AudioProcessorEditor& editor)
     editor.removeFromDesktop();
     std::cout << "NVDA speech: " << speech.joinIntoString (", ") << "\nNVDA braille: "
               << braille.joinIntoString (", ") << std::endl;
-    return ok && speech == juce::StringArray { "Aligning", "Aligning…", "Vocals aligned" } && braille == speech;
+    return ok && speech == juce::StringArray { "Aligning", L"Aligning\u2026", "Vocals aligned" } && braille == speech;
 }

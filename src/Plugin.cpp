@@ -705,7 +705,7 @@ View AlignProcessor::view (int choice) const
         if (! rec || ! rec->analysed)
         {
             ready = false;
-            if (rec) v.progress = "Reading vocals…";
+            if (rec) v.progress = L"Reading vocals\u2026";
             else v.error = "Audio unavailable.";
             continue;
         }
@@ -722,7 +722,7 @@ View AlignProcessor::view (int choice) const
         plot (v.original, rec->frames, Segment (*r), nullptr);
         plot (v.aligned, rec->frames, Segment (*r), m.current ? &m.current->edit : nullptr);
     }
-    if (v.aligning || pending) v.progress = "Aligning…";
+    if (v.aligning || pending) v.progress = L"Aligning\u2026";
     v.canCopy = ready && ! pending;
     v.canAlign = ready && ! pending && hasTarget;
     return v;

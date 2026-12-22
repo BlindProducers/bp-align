@@ -39,7 +39,13 @@ target_compile_definitions(BPAlign PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUC
 target_link_libraries(BPAlign PRIVATE timing juce::juce_audio_processors juce::juce_audio_formats
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
-if(WIN32)
+if(APPLE)
+    # JUCE writes moduleinfo.json after signing. Seal the completed bundle.
+    add_custom_command(TARGET BPAlign_VST3 POST_BUILD
+        COMMAND /usr/bin/codesign --force --sign - "$<TARGET_BUNDLE_DIR:BPAlign_VST3>"
+        COMMAND /usr/bin/codesign --verify --strict "$<TARGET_BUNDLE_DIR:BPAlign_VST3>"
+        VERBATIM)
+elseif(WIN32)
     include(third_party/nvda_controller/client.cmake)
     target_sources(BPAlign PRIVATE src/WindowsAnnouncements.cpp)
     target_link_libraries(BPAlign PRIVATE nvda_client UIAutomationCore oleaut32)
