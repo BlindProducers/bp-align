@@ -1,0 +1,96 @@
+name: Release BP Align
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.version.outputs.number }}
+    steps:
+      - id: version
+        run: |
+          # Run numbers count pushes to this workflow and stay fixed on retries.
+          patch=$((GITHUB_RUN_NUMBER - 1))
+          echo "number=1.$((patch / 100)).$((patch % 100))" >> "$GITHUB_OUTPUT"
+
+  macos:
+    needs: version
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build Apple silicon VST3, tests and validator
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBP_VERSION="$VERSION" -DBP_BUILD_VALIDATOR=ON
+          cmake --build build --target BPAlign_VST3 checkTiming checkHost validator --parallel 3
+      - run: ctest --test-dir build --output-on-failure
+      - name: Build and test the Mac installer
+        run: |
+          installer/macos.sh
+          installer/check-macos.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: dist/BP-Align-macOS-arm64.pkg
+          if-no-files-found: error
+
+  windows:
+    needs: version
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Configure Windows x64 build
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DBP_VERSION=$env:VERSION" -DBP_BUILD_VALIDATOR=ON
+      - name: Build VST3, tests and validator
+        run: cmake --build build --config Release --target BPAlign_VST3 checkTiming checkHost validator --parallel 3
+      - run: ctest --test-dir build -C Release --verbose
+      - name: Build the Windows installer
+        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$env:VERSION" installer\windows.iss'
+      - name: Test the Windows installer
+        run: ./installer/check-windows.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/BP-Align-Windows-x64.exe
+          if-no-files-found: error
+
+  publish:
+    needs: [version, macos, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: bp-align-publish
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish both installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.number }}
+          BEFORE: ${{ github.event.before }}
+        run: installer/publish.sh

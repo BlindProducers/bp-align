@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>BP Align @VERSION@</title>
+  <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+  <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+  <volume-check>
+    <allowed-os-versions><os-version min="13.0"/></allowed-os-versions>
+  </volume-check>
+  <choices-outline><line choice="vst3"/></choices-outline>
+  <choice id="vst3" title="BP Align VST3">
+    <pkg-ref id="com.blindproducers.bpalign.vst3"/>
+  </choice>
+  <pkg-ref id="com.blindproducers.bpalign.vst3" version="@VERSION@">#vst3.pkg</pkg-ref>
+</installer-gui-script>
